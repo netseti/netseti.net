@@ -1,0 +1,31 @@
+# Every half hour: the newest signed NetSeti news issue becomes feed.json of this site (copy-news.sh checks the
+# signature with news-key.pem). GitHub stops a schedule after 60 days without commits, so a quiet month leaves an
+# empty commit.
+name: news
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: news
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the newest signed issue
+        run: sh copy-news.sh
+      - name: Keep it
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feed.json feed.json.sig
+          if ! git diff --cached --quiet; then
+            git commit -q -m "News issue $(python3 -c 'import json; print(json.load(open("feed.json"))["issued"])')"
+          elif [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 4320000 ]; then
+            git commit -q --allow-empty -m "Still copying the news"
+          fi
+          git push -q
